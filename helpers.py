@@ -16,4 +16,4 @@ def get_owned_gear(inv, gear_type):   # show owned gear in equip frame (dropdown
     for item, info in GEAR_STATS.items():
         if item != default and info['type'] == gear_type and inv.get(item, 0) > 0:
             owned.append(item)
-    return [default] + owned
+    return owned

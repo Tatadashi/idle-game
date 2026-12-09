@@ -36,11 +36,12 @@ def main():
         )]
     ], vertical_alignment='top')
 
+    regular_enemies = [name for name in ENEMIES if name != 'Final Boss']
     combat_frame = sg.Frame('Combat', [
         [
             sg.Text('Target:'),
             sg.Combo(
-                values=list(ENEMIES.keys()), 
+                values=list(regular_enemies), 
                 default_value=state['enemy_name'], 
                 readonly=True, 
                 enable_events=True, 
@@ -87,22 +88,51 @@ def main():
                 size=(14, 1),
                 key=f'-EQUIP-{slot.upper()}'
             ),
-            sg.Text(f'+0 {stat_label}', size(7, 1)), key=f'-STAT-{slot.upper()}'    # hardcoded initial 0 stats
+            sg.Text(f'+0 {stat_label}', size=(7, 1), key=f'-STAT-{slot.upper()}')    # hardcoded initial 0 stats
         ])
     equip_frame = sg.Frame('Equipped Gear', equip_rows, vertical_alignment='top', expand_x=True)
     
     # app layout
-    layout = [[sg.Text('Mine'),
-               sg.OptionMenu(values=('Copper', 'Iron', 'Diamond'), default_value='Copper', key='-ORE-', size=(10, 1)),
-               sg.Button('Confirm (-1 Energy)', key='-MINING-'),
-               sg.Text(size=(30,2), key='-STATUS-', justification='c'),
-               sg.Text(f'Energy: {energy}/{max_energy}', key='-ENERGY-')],
-              [inventory_frame], 
-              [sg.Column([[sg.Quit(button_color=(sg.theme_button_color()[1], sg.theme_button_color()[0]), focus=True)]], justification='r')]]
+    layout = [
+        [sg.Text(
+            'Welcome to Final Showdown!',
+            font=('Any', 12, 'bold'),
+            text_color='#FFD700',
+            justification='c',
+            expand_x=True,
+            pad=(0, (0, 80)),       # (horizontal, (top, bot))
+            key='-STATUS-'
+        ),
+        sg.Quit(
+            button_color=(sg.theme_button_color()[1], sg.theme_button_color()[0]),
+            focus=True,
+            pad=(0, (0, 120))
+        )],
+        [
+            sg.Text('Mine'),
+            sg.Combo(values=('Copper', 'Iron', 'Gold'), default_value='Copper', readonly=True, size=(9, 1), key='-ORE-'),
+            sg.Button('Confirm (-1 Energy)', key='-MINING-'),
+            sg.Push(),
+            sg.Text(f"Energy: {state['energy']}/{state['max_energy']}", key='-ENERGY-', font=('Any', 9, 'bold'))
+        ],
+        [inventory_frame, combat_frame],
+        [crafting_frame, equip_frame],
+        [
+            sg.Push(),
+            sg.Button(
+                'Final Showdown',
+                key='-FINAL-BOSS-',
+                font=('Any', 10, 'bold'),
+                button_color=('#FFFFFF', '#8B0000'),
+                pad=(0, (100, 0))
+            ),
+            sg.Push()
+        ]
+    ]
 
-    window = sg.Window('Final Showdown', layout, margins=(100, 100))
+    window = sg.Window('Final Showdown', layout, margins=(100, 50))
 
-    last_recovery_time = time.time()
+    # last_recovery_time = time.time()
 
     # game running
     while True:
@@ -112,31 +142,31 @@ def main():
         if event in (sg.WIN_CLOSED, 'Quit'):
             break
 
-        # energy regen
-        current_time = time.time()
-        if current_time- last_recovery_time >= 5.0: # regen every 5 sec
-            last_recovery_time = current_time 
+        # # energy regen
+        # current_time = time.time()
+        # if current_time- last_recovery_time >= 5.0: # regen every 5 sec
+        #     last_recovery_time = current_time 
 
-            if energy < max_energy:
-                energy += 1
-                window['-ENERGY-'].update(f'Energy: {energy}/{max_energy}')
-                window['-MINING-'].update(disabled=False)
-                window['-STATUS-'].update('')
+        #     if energy < max_energy:
+        #         energy += 1
+        #         window['-ENERGY-'].update(f'Energy: {energy}/{max_energy}')
+        #         window['-MINING-'].update(disabled=False)
+        #         window['-STATUS-'].update('')
 
-        # mining
-        if event == '-MINING-':
-            if energy > 0:
-                energy -= 1
-                chosen_ore = values['-ORE-']          
-                inventory[chosen_ore] += 1
+        # # mining
+        # if event == '-MINING-':
+        #     if energy > 0:
+        #         energy -= 1
+        #         chosen_ore = values['-ORE-']          
+        #         inventory[chosen_ore] += 1
 
-                window['-INV-TABLE-'].update(values=get_table_data(inventory))
-                window['-ENERGY-'].update(f'Energy: {energy}/{max_energy}')
-                window['-STATUS-'].update(f'Mined {chosen_ore}!')
+        #         window['-INV-TABLE-'].update(values=get_table_data(inventory))
+        #         window['-ENERGY-'].update(f'Energy: {energy}/{max_energy}')
+        #         window['-STATUS-'].update(f'Mined {chosen_ore}!')
 
-            if energy == 0:
-                window['-MINING-'].update(disabled=True)
-                window['-STATUS-'].update('Out of Energy')
+        #     if energy == 0:
+        #         window['-MINING-'].update(disabled=True)
+        #         window['-STATUS-'].update('Out of Energy')
     
     window.close()
 

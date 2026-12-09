@@ -32,5 +32,5 @@ GEAR_STATS = {
 ENEMIES = {
     'Cave Slime': {'hp': 15, 'dmg': (1, 2), 'loot': ['Copper', 'Iron']},
     'Goblin': {'hp': 25, 'dmg': (2, 4), 'loot': ['Iron', 'Gold']},
-    'Final Boss': {'hp': 1000, 'dmg': (80, 100)}
+    'Final Boss': {'hp': 60, 'dmg': (4, 6)}
 }

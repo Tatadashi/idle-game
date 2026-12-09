@@ -2,6 +2,7 @@ from helpers import get_table_data, format_cost, get_owned_gear
 from game_data import DEFAULT_INVENTORY, DEFAULT_GEAR, RECIPES, GEAR_STATS, ENEMIES
 import PySimpleGUI as sg
 import time
+import random
 
 def main():
     # initial game state
@@ -56,7 +57,7 @@ def main():
             key='-ENEMY-HP-', 
             size=(26, 1)
         )],
-        [sg.Text('Click Start Battle to fight!', key='-COMBAT-LOG-', size=(30, 3))]
+        [sg.Text('Click Start Battle to fight!', key='-COMBAT-LOG-', size=(30, 3), text_color='#FF9999')]
     ], vertical_alignment='top', expand_x=True)
 
     first_recipe = list(RECIPES.keys())[0]      # default recipe shown
@@ -86,9 +87,9 @@ def main():
                 readonly=True,
                 enable_events=True,
                 size=(14, 1),
-                key=f'-EQUIP-{slot.upper()}'
+                key=f'-EQUIP-{slot.upper()}-'
             ),
-            sg.Text(f'+0 {stat_label}', size=(7, 1), key=f'-STAT-{slot.upper()}')    # hardcoded initial 0 stats
+            sg.Text(f'+0 {stat_label}', size=(7, 1), key=f'-STAT-{slot.upper()}-')    # hardcoded initial 0 stats
         ])
     equip_frame = sg.Frame('Equipped Gear', equip_rows, vertical_alignment='top', expand_x=True)
     
@@ -103,11 +104,14 @@ def main():
             pad=(0, (0, 80)),       # (horizontal, (top, bot))
             key='-STATUS-'
         ),
-        sg.Quit(
-            button_color=(sg.theme_button_color()[1], sg.theme_button_color()[0]),
-            focus=True,
-            pad=(0, (0, 120))
-        )],
+        sg.Button(
+                'Quit',
+                key='-QUIT-',  # <-- added comma here
+                button_color=(sg.theme_button_color()[1], sg.theme_button_color()[0]),
+                focus=True,
+                pad=(0, (0, 120))
+            )
+        ],
         [
             sg.Text('Mine'),
             sg.Combo(values=('Copper', 'Iron', 'Gold'), default_value='Copper', readonly=True, size=(9, 1), key='-ORE-'),
@@ -130,44 +134,158 @@ def main():
         ]
     ]
 
-    window = sg.Window('Final Showdown', layout, margins=(100, 50))
+    # fix to rendering bug with padding i think
+    window = sg.Window('Final Showdown', layout, margins=(80, 50), finalize=True)
+    window.normal()
+    window.move(400, 200)
+    window.bring_to_front()
 
-    # last_recovery_time = time.time()
+    last_recovery_time = time.time()
+    last_combat_time = time.time()
 
     # game running
     while True:
-        # This is the code that reads and updates your window
         event, values = window.read(timeout=100)
-
-        if event in (sg.WIN_CLOSED, 'Quit'):
+        if event in (sg.WIN_CLOSED, '-QUIT-'):
             break
 
-        # # energy regen
-        # current_time = time.time()
-        # if current_time- last_recovery_time >= 5.0: # regen every 5 sec
-        #     last_recovery_time = current_time 
+        current_time = time.time()
 
-        #     if energy < max_energy:
-        #         energy += 1
-        #         window['-ENERGY-'].update(f'Energy: {energy}/{max_energy}')
-        #         window['-MINING-'].update(disabled=False)
-        #         window['-STATUS-'].update('')
+        # regen 1 energy and 3 hp every 5 sec
+        if current_time - last_recovery_time >= 5.0:
+            last_recovery_time = current_time
+            if state['energy'] < state['max_energy']:
+                state['energy'] += 1
+                window['-ENERGY-'].update(f"Energy: {state['energy']}/{state['max_energy']}")
+                window['-MINING-'].update(disabled=False)
 
-        # # mining
-        # if event == '-MINING-':
-        #     if energy > 0:
-        #         energy -= 1
-        #         chosen_ore = values['-ORE-']          
-        #         inventory[chosen_ore] += 1
+            # regen only out of combat
+            if not state['in_combat'] and state['player_hp'] < state['player_max_hp']:
+                state['player_hp'] = min(state['player_max_hp'], state['player_hp'] + 3)
+                window['-PLAYER-HP-'].update(f"You: {state['player_hp']}/{state['player_max_hp']} HP")
 
-        #         window['-INV-TABLE-'].update(values=get_table_data(inventory))
-        #         window['-ENERGY-'].update(f'Energy: {energy}/{max_energy}')
-        #         window['-STATUS-'].update(f'Mined {chosen_ore}!')
+        # combat every 1 sec
+        if state['in_combat'] and (current_time - last_combat_time >= 1.0):
+            last_combat_time = current_time
+            enemy = state['enemy_name']
 
-        #     if energy == 0:
-        #         window['-MINING-'].update(disabled=True)
-        #         window['-STATUS-'].update('Out of Energy')
-    
+            # dmg is base 3-6 + wep bonus
+            dmg_dealt = random.randint(3, 6) + state['weapon_bonus']
+            state['enemy_hp'] = max(0, state['enemy_hp'] - dmg_dealt)
+
+            # loot one of drops from enemy drop table
+            if state['enemy_hp'] == 0:
+                loot = random.choice(ENEMIES[enemy]['loot'])
+                state['inventory'][loot] = state['inventory'].get(loot, 0) + 1
+                window['-INV-TABLE-'].update(values=get_table_data(state['inventory']))
+
+                state['enemy_hp'] = state['enemy_max_hp']
+                window['-COMBAT-LOG-'].update(f'Defeated {enemy}! Got {loot}.\nNext {enemy} appears!')
+                window['-STATUS-'].update(f'Defeated {enemy}! (+1 {loot})', text_color='#7CFC00')
+            else:
+                # enemy dmg range from min attack-max attack - armor bonus (min do 1 dmg)
+                min_dmg, max_dmg = ENEMIES[enemy]['dmg']
+                dmg_taken = max(1, random.randint(min_dmg, max_dmg) - state['armor_bonus'])
+                state['player_hp'] = max(0, state['player_hp'] - dmg_taken)
+
+                # stop combat when player runs out of hp
+                if state['player_hp'] == 0:
+                    state['in_combat'] = False
+                    state['enemy_hp'] = state['enemy_max_hp']
+                    window['-COMBAT-TOGGLE-'].update('Start Battle')
+                    window['-COMBAT-LOG-'].update('You fainted! Battle stopped.\nResting to recover HP...')
+                    window['-STATUS-'].update('You fainted in battle!', text_color='#FFB86C')
+                else:
+                    window['-COMBAT-LOG-'].update(f'You hit for {dmg_dealt} dmg!\n{enemy} hits you for {dmg_taken}.')
+
+            window['-PLAYER-HP-'].update(f"You: {state['player_hp']}/{state['player_max_hp']} HP")
+            window['-ENEMY-HP-'].update(f"{enemy}: {state['enemy_hp']}/{state['enemy_max_hp']} HP")
+
+        # basically updates whether player is in combat and shows status msg
+        if event == '-COMBAT-TOGGLE-':
+            if not state['in_combat']:
+                if state['player_hp'] > 0:
+                    state['in_combat'] = True
+                    last_combat_time = current_time
+                    window['-COMBAT-TOGGLE-'].update('Stop Battle')
+                    window['-COMBAT-LOG-'].update(f"Engaged {state['enemy_name']}!")
+                    window['-STATUS-'].update(f"Fighting {state['enemy_name']}!", text_color='#FFD700')
+                else:
+                    window['-COMBAT-LOG-'].update('Recover some HP before fighting!')
+                    window['-STATUS-'].update('Too weak to fight!', text_color='#FFB86C')
+            else:
+                state['in_combat'] = False
+                window['-COMBAT-TOGGLE-'].update('Start Battle')
+                window['-COMBAT-LOG-'].update('Retreated from battle.')
+                window['-STATUS-'].update('Retreated from battle.', text_color='#FFD700')
+
+        # selecting enemy from dropdown, updates text to show correct hp
+        if event == '-ENEMY-SELECT-':
+            new_enemy = values['-ENEMY-SELECT-']
+            state['enemy_name'] = new_enemy
+            state['enemy_max_hp'] = ENEMIES[new_enemy]['hp']
+            state['enemy_hp'] = state['enemy_max_hp']
+            window['-ENEMY-HP-'].update(f"{new_enemy}: {state['enemy_hp']}/{state['enemy_max_hp']} HP")
+            if state['in_combat']:
+                window['-COMBAT-LOG-'].update(f"Switched target to {new_enemy}!")
+                window['-STATUS-'].update(f"Fighting {new_enemy}!", text_color='#FFD700')
+
+        # mining
+        if event == '-MINING-':
+            if state['energy'] > 0 and state['in_combat'] == False:
+                ore = values['-ORE-']
+                state['energy'] -= 1
+                state['inventory'][ore] = state['inventory'].get(ore, 0) + 1
+                window['-ENERGY-'].update(f"Energy: {state['energy']}/{state['max_energy']}")
+                window['-INV-TABLE-'].update(values=get_table_data(state['inventory']))
+                window['-STATUS-'].update(f'Mined 1 {ore}!', text_color='#7CFC00')
+                if state['energy'] == 0:
+                    window['-MINING-'].update(disabled=True)
+
+        # update recipe cost when changing dropdown
+        if event == '-RECIPE-SELECT-':
+            recipe = values['-RECIPE-SELECT-']
+            window['-RECIPE-COST-'].update(format_cost(recipe))
+
+        # 7. Craft Item
+        if event == '-CRAFT-':
+            recipe = values['-RECIPE-SELECT-']
+            cost = RECIPES[recipe]['cost']
+            if all(state['inventory'].get(mat, 0) >= qty for mat, qty in cost.items()):
+                for mat, qty in cost.items():
+                    state['inventory'][mat] -= qty
+                state['inventory'][recipe] = state['inventory'].get(recipe, 0) + 1
+                window['-INV-TABLE-'].update(values=get_table_data(state['inventory']))
+
+                # Refresh all gear dropdowns dynamically
+                for slot in DEFAULT_GEAR:
+                    window[f'-EQUIP-{slot.upper()}-'].update(
+                        values=get_owned_gear(state['inventory'], slot),
+                        value=state[f'equipped_{slot}']
+                    )
+
+                window['-STATUS-'].update(f'Crafted {recipe}!', text_color='#7CFC00')
+            else:
+                window['-STATUS-'].update(f'Not enough materials for {recipe}!', text_color='#FFB86C')
+
+        # updates equipment bonus when equipping (dropdown)
+        if event.startswith('-EQUIP-'):
+            slot = event.split('-')[2].lower()
+            item = values[event]
+            bonus = GEAR_STATS.get(item, {}).get('bonus', 0)
+            stat_label = 'Dmg' if slot == 'weapon' else 'Def'
+
+            state[f'equipped_{slot}'] = item
+            window[f'-STAT-{slot.upper()}-'].update(f'+{bonus} {stat_label}')
+
+            if slot == 'weapon':
+                state['weapon_bonus'] = bonus
+            else:
+                state['armor_bonus'] = sum(
+                    GEAR_STATS.get(state[f'equipped_{s}'], {}).get('bonus', 0)
+                    for s in ('head', 'chest', 'leg')
+                )
+
     window.close()
 
 if __name__ == '__main__':

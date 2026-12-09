@@ -57,19 +57,19 @@ class MiningOperation:
 
         self.last_updated = current_time
 
-    def collect(self):
+    def collect(self, whole=False):
         """
         collect(): used to reset the amount of generated resources after returning the
         amountd that has been generated. The amount that has been generated is determined in the
-        update() function.
+        update() function. Added whole number functionality for game
 
         @return (double): the amount of generated resources
         """
 
         self.update()
 
-        collected = self.accumulated
-        self.accumulated = 0.0
+        collected = int(self.accumulated) if whole else self.accumulated
+        self.accumulated -= collected
 
         return collected
 

@@ -14,9 +14,9 @@ DEFAULT_GEAR = {
 }
 
 RECIPES = {
-    'Copper Sword': {'type': 'weapon', 'bonus': 3, 'cost': {'Copper': 3}},
-    'Iron Sword': {'type': 'weapon', 'bonus': 7, 'cost': {'Iron': 4, 'Copper': 2}},
-    'Iron Helmet': {'type': 'head', 'bonus': 2, 'cost': {'Iron': 5}},
+    'Copper Sword': {'type': 'weapon', 'bonus': 3, 'cost': {'Copper': 25}},
+    'Iron Sword': {'type': 'weapon', 'bonus': 7, 'cost': {'Iron': 25, 'Copper': 10}},
+    'Iron Helmet': {'type': 'head', 'bonus': 2, 'cost': {'Iron': 20}},
 }
 
 GEAR_STATS = {

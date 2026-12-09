@@ -1,14 +1,23 @@
 from helpers import get_table_data, format_cost, get_owned_gear
 from game_data import DEFAULT_INVENTORY, DEFAULT_GEAR, RECIPES, GEAR_STATS, ENEMIES
 import PySimpleGUI as sg
-import time
+from systems.clock import GameClock
+from resources.mining import MiningOperation
 import random
 
 def main():
+    clock = GameClock()
+
+    mines = {
+        'Copper': MiningOperation('Copper', 2, clock),
+        'Iron': MiningOperation('Iron', 1, clock),
+        'Gold': MiningOperation('Gold', 0.5, clock)        
+    }
+
+    active_mine = None
+
     # initial game state
     state = {
-        'energy': 10,
-        'max_energy': 10,
         'player_hp': 30,
         'player_max_hp': 30,
         'enemy_name': 'Cave Slime',     # weakest/default enemy
@@ -115,9 +124,7 @@ def main():
         [
             sg.Text('Mine'),
             sg.Combo(values=('Copper', 'Iron', 'Gold'), default_value='Copper', readonly=True, size=(9, 1), key='-ORE-'),
-            sg.Button('Confirm (-1 Energy)', key='-MINING-'),
-            sg.Push(),
-            sg.Text(f"Energy: {state['energy']}/{state['max_energy']}", key='-ENERGY-', font=('Any', 9, 'bold'))
+            sg.Button('Start Mining', key='-MINING-'),
         ],
         [inventory_frame, combat_frame],
         [crafting_frame, equip_frame],
@@ -140,8 +147,8 @@ def main():
     window.move(400, 200)
     window.bring_to_front()
 
-    last_recovery_time = time.time()
-    last_combat_time = time.time()
+    last_recovery_time = clock.now()
+    last_combat_time = clock.now()
 
     # game running
     while True:
@@ -149,15 +156,11 @@ def main():
         if event in (sg.WIN_CLOSED, '-QUIT-'):
             break
 
-        current_time = time.time()
+        current_time = clock.now()
 
-        # regen 1 energy and 3 hp every 5 sec
+        # regen 3 hp every 5 sec
         if current_time - last_recovery_time >= 5.0:
             last_recovery_time = current_time
-            if state['energy'] < state['max_energy']:
-                state['energy'] += 1
-                window['-ENERGY-'].update(f"Energy: {state['energy']}/{state['max_energy']}")
-                window['-MINING-'].update(disabled=False)
 
             # regen only out of combat
             if not state['in_combat'] and state['player_hp'] < state['player_max_hp']:
@@ -231,16 +234,34 @@ def main():
                 window['-STATUS-'].update(f"Fighting {new_enemy}!", text_color='#FFD700')
 
         # mining
-        if event == '-MINING-':
-            if state['energy'] > 0 and state['in_combat'] == False:
-                ore = values['-ORE-']
-                state['energy'] -= 1
-                state['inventory'][ore] = state['inventory'].get(ore, 0) + 1
-                window['-ENERGY-'].update(f"Energy: {state['energy']}/{state['max_energy']}")
-                window['-INV-TABLE-'].update(values=get_table_data(state['inventory']))
-                window['-STATUS-'].update(f'Mined 1 {ore}!', text_color='#7CFC00')
-                if state['energy'] == 0:
-                    window['-MINING-'].update(disabled=True)
+        if active_mine is not None:
+            # stop mining manually
+            if event == '-MINING-':
+                active_mine.stop()
+
+            # collect generated resources
+            amount = active_mine.collect(whole=True)
+
+            if amount > 0:
+                ore = active_mine.resource_name
+                state['inventory'][ore] = state['inventory'].get(ore, 0) + amount
+
+                window['-INV-TABLE-'].update(
+                    values=get_table_data(state['inventory'])
+                )
+
+            if not active_mine.is_active:
+                active_mine = None
+                window['-MINING-'].update('Start Mining')
+                window['-ORE-'].update(disabled=False)
+
+        # start mining
+        elif event == '-MINING-':
+            active_mine = mines[values['-ORE-']]
+            active_mine.start()
+
+            window['-MINING-'].update('Stop Mining')
+            window['-ORE-'].update(disabled=True)
 
         # update recipe cost when changing dropdown
         if event == '-RECIPE-SELECT-':

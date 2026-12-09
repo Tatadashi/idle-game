@@ -1,2 +1,3 @@
 Kenny: Did most of the GUI and menus
 Marco: Did the mining, clock, and sorting
+David: worked on the battle mechanics and added the final boss fight.

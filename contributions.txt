@@ -1,0 +1,2 @@
+Kenny: Did most of the GUI and menus
+Marco: Did the mining, clock, and sorting
